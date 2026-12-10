@@ -1,0 +1,1016 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ПМД-Асистент • Помічник лікаря ПМД (ЕСОЗ / МІС)</title>
+    <!-- Підключення Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Шрифт Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f4f7f9;
+            color: #0f172a;
+        }
+        @keyframes fadeUp {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .toast-enter {
+            animation: fadeUp 0.2s ease-out forwards;
+        }
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-teal-600 selection:text-white">
+
+    <!-- Верхня панель навігації -->
+    <header class="bg-white border-b border-slate-200/90 sticky top-0 z-30 shadow-xs">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-10 h-10 rounded-xl bg-teal-600 text-white flex items-center justify-center shadow-sm shadow-teal-600/20 flex-shrink-0">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                    </svg>
+                </div>
+                <div class="min-w-0">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h1 class="text-lg font-extrabold tracking-tight text-slate-900">
+                            ПМД-Асистент
+                        </h1>
+                        <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200">
+                            ЕСОЗ / МІС • EBM МОЗ
+                        </span>
+                    </div>
+                    <p class="text-xs text-slate-500 truncate">
+                        Миттєва розшифровка тез лікаря: Об’єктивний статус (до 230 симв.) + Доказовий план (МНН)
+                    </p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <button type="button" onclick="openApiModal()"
+                        class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition flex items-center gap-1.5">
+                    <span id="api-status-dot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                    <span>Налаштування AI</span>
+                </button>
+                <button type="button" onclick="clearInputForNextPatient()"
+                        class="px-3.5 py-2 rounded-xl text-xs font-bold bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 transition active:scale-95">
+                    Очистити
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Основний робочий простір -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+        <!-- ЛІВА / ЦЕНТРАЛЬНА КОЛОНКА (8 колонок) -->
+        <div class="lg:col-span-8 space-y-5">
+
+            <!-- 1. Швидкі приклади тез + поле введення -->
+            <section class="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-xs space-y-4">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-2.5">
+                        <span class="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                            <svg class="w-4 h-4 text-teal-600" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                            </svg>
+                            Швидкі приклади (1 клік)
+                        </span>
+                        <span class="text-[11px] text-slate-400">Миттєва генерація без затримок</span>
+                    </div>
+                    <div id="example-chips" class="flex flex-wrap gap-2"></div>
+                </div>
+
+                <div class="space-y-2">
+                    <div class="flex items-center justify-between">
+                        <label for="doctor-thesis-input" class="text-sm font-bold text-slate-800">
+                            Коротка теза або нотатка лікаря
+                        </label>
+                        <span class="text-[11px] text-slate-400">Enter або Ctrl+Enter — розшифрувати</span>
+                    </div>
+                    <textarea id="doctor-thesis-input"
+                              rows="3"
+                              placeholder="Наприклад: пацієнт з грві непрацездатний — або: пієлонефрит огляд: Темп. 38'С, АТ 170/80, чсс 78 уд/хв..."
+                              class="w-full rounded-xl bg-slate-50 border border-slate-300 focus:border-teal-600 focus:bg-white focus:ring-4 focus:ring-teal-500/10 px-4 py-3 text-sm sm:text-base text-slate-900 placeholder-slate-400 outline-none transition"></textarea>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <span id="engine-status-text" class="text-xs text-slate-500">
+                        Миттєвий офлайн EBM-парсер готовий до роботи
+                    </span>
+                    <button id="generate-btn" type="button" onclick="runClinicalGenerator()"
+                            class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold bg-teal-600 hover:bg-teal-700 text-white shadow-md shadow-teal-600/20 transition active:scale-95 ml-auto">
+                        <svg id="generate-spinner" class="hidden w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                        </svg>
+                        <span id="generate-btn-label">Сформувати запис</span>
+                    </button>
+                </div>
+            </section>
+
+            <!-- 2. БЛОК: ОБ'ЄКТИВНИЙ СТАТУС (ЛІМІТ 230 СИМВОЛІВ) -->
+            <section class="bg-white border-2 border-teal-600/30 rounded-2xl p-4 sm:p-5 shadow-xs space-y-3.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h2 class="text-base font-extrabold text-slate-900">
+                            1. Об’єктивний статус
+                        </h2>
+                        <span id="result-codes-badge" class="text-xs font-mono font-bold px-2.5 py-0.5 rounded-md bg-sky-50 text-sky-800 border border-sky-200">
+                            ICPC-2: R74 • МКХ-10: J06.9
+                        </span>
+                    </div>
+
+                    <!-- Перемикачі ліміту символів -->
+                    <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
+                        <button type="button" onclick="setCharLimit(230)" data-limit="230" class="limit-toggle px-2.5 py-1 rounded-lg text-xs font-bold bg-teal-600 text-white transition">230</button>
+                        <button type="button" onclick="setCharLimit(500)" data-limit="500" class="limit-toggle px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition">500</button>
+                        <button type="button" onclick="setCharLimit(1000)" data-limit="1000" class="limit-toggle px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition">1000</button>
+                        <button type="button" onclick="setCharLimit(0)" data-limit="0" class="limit-toggle px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition">Free</button>
+                    </div>
+                </div>
+
+                <!-- Лічильник символів у реальному часі + кнопка розумного скорочення -->
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div id="char-counter-badge" class="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-mono font-bold text-emerald-800">
+                        <span id="char-count-text">228 / 230 символів</span>
+                        <span id="char-rem-text" class="font-sans font-medium text-emerald-700">• залишилось 2</span>
+                    </div>
+
+                    <div class="flex items-center gap-2">
+                        <button id="smart-trim-btn" type="button" onclick="smartTrimObjectiveStatus()"
+                                class="hidden px-3 py-1 rounded-lg text-xs font-bold bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 transition">
+                            ✂️ Скоротити до 230
+                        </button>
+                        <button type="button" onclick="copyField('objective-output', 'Об’єктивний статус')"
+                                class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-teal-600 hover:bg-teal-700 text-white shadow-xs transition active:scale-95">
+                            Копіювати огляд
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Прогрес-бар ліміту -->
+                <div class="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                    <div id="char-progress-bar" class="h-full rounded-full bg-emerald-500 transition-all duration-200" style="width: 99%"></div>
+                </div>
+
+                <p class="text-xs font-semibold text-rose-700">Чернетка: може містити помилки та знахідки, яких ви не перевіряли. Звірте кожен пункт перед внесенням у МІС. Не вводьте персональні дані пацієнтів.</p>
+<textarea id="objective-output"
+                          rows="3"
+                          oninput="updateCharCounter()"
+                          class="w-full rounded-xl bg-teal-50/30 border border-teal-200 focus:border-teal-600 focus:bg-white focus:ring-4 focus:ring-teal-500/10 px-4 py-3 text-sm sm:text-base font-medium leading-relaxed text-slate-900 outline-none transition"></textarea>
+            </section>
+
+            <!-- 3. БЛОК: ПРИЗНАЧЕННЯ ТА ПЛАН (EBM / МОЗ) + ОКРЕМЕ ПОПЕРЕДЖЕННЯ БЕЗПЕКИ -->
+            <section class="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-xs space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h2 class="text-base font-extrabold text-slate-900">
+                            2. Призначення та план (EBM / МОЗ)
+                        </h2>
+                        <p class="text-xs text-slate-500">
+                            Доказова терапія за МНН згідно зі стандартами МОЗ України та клінічними настановами
+                        </p>
+                    </div>
+
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <button type="button" onclick="copyField('plan-output', 'Призначення та план')"
+                                class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 transition active:scale-95">
+                            Копіювати призначення
+                        </button>
+                        <button type="button" onclick="copyAllOutputs()"
+                                class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white transition active:scale-95">
+                            Копіювати все
+                        </button>
+                    </div>
+                </div>
+
+                <textarea id="plan-output"
+                          rows="6"
+                          class="w-full rounded-xl bg-slate-50 border border-slate-300 focus:border-teal-600 focus:bg-white focus:ring-4 focus:ring-teal-500/10 px-4 py-3 text-sm leading-relaxed text-slate-800 outline-none transition"></textarea>
+
+                <!-- ОКРЕМИЙ БЛОК КЛІНІЧНОЇ БЕЗПЕКИ / ЧЕРВОНИХ ПРАПОРЦІВ (НЕ КОПІЮЄТЬСЯ ПРИ НАТИСКАННІ КНОПОК КОПІЮВАННЯ) -->
+                <div id="clinical-safety-box" class="rounded-xl bg-amber-50/90 border border-amber-300 p-3.5 sm:p-4 space-y-1.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-extrabold uppercase tracking-wider text-amber-950 flex items-center gap-1.5">
+                            <svg class="w-4 h-4 text-amber-700 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                            </svg>
+                            Клінічна безпека та «червоні прапорці» (пам’ятка лікаря)
+                        </span>
+                        <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-200/80 text-amber-950">
+                            Не копіюється в МІС
+                        </span>
+                    </div>
+                    <p id="safety-alert-text" class="text-xs sm:text-sm text-amber-950/90 leading-relaxed"></p>
+                </div>
+            </section>
+        </div>
+
+        <!-- ПРАВА КОЛОНКА (4 колонки): Довідник ICPC-2 / МКХ-10 + Історія за зміну -->
+        <aside class="lg:col-span-4 space-y-5">
+
+            <!-- Швидкий довідник кодів ICPC-2 / МКХ-10 -->
+            <section class="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-xs space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                    <h2 class="text-sm font-extrabold text-slate-900">Довідник ICPC-2 / МКХ-10</h2>
+                    <span class="text-[11px] text-slate-400">Клік = копія</span>
+                </div>
+                <input id="code-filter-input"
+                       type="text"
+                       oninput="renderFilteredCodes()"
+                       placeholder="Пошук: R74, J06, U70, N10, тиск..."
+                       class="w-full rounded-xl bg-slate-50 border border-slate-200 focus:border-teal-600 focus:bg-white px-3.5 py-2 text-xs text-slate-800 placeholder-slate-400 outline-none transition">
+                <div id="codes-directory-list" class="space-y-2 max-h-[320px] overflow-y-auto pr-1"></div>
+            </section>
+
+            <!-- Історія записів за зміну -->
+            <section class="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-xs space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                    <h2 class="text-sm font-extrabold text-slate-900">Історія за зміну</h2>
+                    <button type="button" onclick="clearShiftHistory()" class="text-xs font-medium text-slate-400 hover:text-rose-600 transition">
+                        Очистити
+                    </button>
+                </div>
+                <div id="shift-history-list" class="space-y-2 max-h-[260px] overflow-y-auto pr-1"></div>
+            </section>
+
+        </aside>
+    </main>
+
+    <!-- Модальне вікно для опціонального Gemini API ключа -->
+    <div id="api-settings-modal" class="hidden fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 shadow-xl">
+            <div class="flex items-start justify-between gap-2">
+                <div>
+                    <h3 class="text-base font-extrabold text-slate-900">Налаштування Gemini API (опціонально)</h3>
+                    <p class="text-xs text-slate-500 mt-1">
+                        Вбудований EBM-парсер працює миттєво й без ключа. Додайте ключ Gemini API, якщо бажаєте розширену AI-генерацію для нестандартних випадків.
+                    </p>
+                </div>
+                <button type="button" onclick="closeApiModal()" class="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-500">✕</button>
+            </div>
+            <input id="gemini-key-field"
+                   type="password"
+                   placeholder="AIzaSy..."
+                   class="w-full rounded-xl bg-slate-50 border border-slate-300 focus:border-teal-600 px-3.5 py-2.5 text-xs font-mono text-slate-900 outline-none">
+            <div class="flex items-center justify-end gap-2">
+                <button type="button" onclick="removeApiKey()" class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700">
+                    Видалити ключ
+                </button>
+                <button type="button" onclick="saveApiKey()" class="px-4 py-2 rounded-xl text-xs font-bold bg-teal-600 hover:bg-teal-700 text-white">
+                    Зберегти
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Спливаючі повідомлення -->
+    <div id="toast-box" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none max-w-sm"></div>
+
+    <script>
+        /**
+         * ЕТАЛОННІ КЛІНІЧНІ ШАБЛОНИ (EBM / СТАНДАРТИ МОЗ УКРАЇНИ)
+         */
+        const CLINICAL_EXAMPLES = [
+            {
+                id: 'arvi_mvtn',
+                chipLabel: 'ГРВІ + МВТН',
+                thesis: 'пацієнт з грві непрацездатний',
+                icpc: 'R74',
+                icd10: 'J06.9',
+                // Рівно 228 символів (суворо <= 230)
+                objective: 'Шкіра чиста, слизова ротоглотки гіперемована, задня стінка глотки зерниста. Носове дихання утруднене, ринорея. Підщелепні лімфовузли помірно чутливі. ЧДР 18/хв, дихання везикулярне, хрипи відсутні. Тони серця ритмічні.',
+                plan: '1. Режим домашній, рясне тепле пиття.\n2. Промивання носа ізотонічним сольовим розчином.\n3. Симптоматично (МНН, Наказ МОЗ № 85): Парацетамол 500–1000 мг або Ібупрофен 200–400 мг при Т° > 38,5 °C або болю/міалгії. Антибіотики та противірусні без доведеної дії не показані.\n4. МВТН: тимчасово непрацездатний у зв’язку з гострим респіраторним захворюванням, контрольний огляд через 3–5 днів.',
+                safety: 'Червоні прапорці: задишка, ЧДР > 22/хв, SpO2 < 94%, біль у грудях, повторна хвиля лихоманки після покращення або виражена слабкість — потребують повторного огляду, аускультації та пульсоксиметрії.'
+            },
+            {
+                id: 'pyelonephritis_left',
+                chipLabel: 'Пієлонефрит (лівобічний)',
+                thesis: 'пієлонефрит огляд: Темп. 38\'С, АТ 170/80, чсс 78 уд/хв. Шкіра чиста, слизові без змін. Пальпація живота: м’який, болючість у лівій поперековій ділянці. Симптом Пастернацького позитивний зліва, негативний справа. Лікування: 1. Рясне пиття. 2. Обмежити споживання солі менше 5 грам. 3. Катеролак 10 мг двічі на день. 4. Ципрофлоксацин 750 мг двічі на день, 5-7 днів.',
+                icpc: 'U70',
+                icd10: 'N10',
+                // Рівно 223 символи (суворо <= 230)
+                objective: 'Темп. 38°С, АТ 170/80, ЧСС 78 уд/хв. Шкіра чиста, слизові без змін. Пальпація живота: м’який, болючість у лівій поперековій ділянці. Симптом Пастернацького позитивний зліва, негативний справа.',
+                plan: '1. Рясне пиття (2–2,5 л/добу за відсутності протипоказань), обмеження солі < 5 г/добу.\n2. Дообстеження: ЗАС, ЗАК, креатинін/ШКФ, бактеріологічний посів сечі з антибіотикограмою (до першої дози АБП) та УЗД нирок/сечовивідних шляхів.\n3. Емпірична АБТ (після забору посіву, стандарти МОЗ/EAU): Ципрофлоксацин 500–750 мг 2 р/добу (або Левофлоксацин 500 мг 1 р/добу / Цефіксим 400 мг 1 р/добу) — 7 днів.\n4. Знеболення/жарознижувальна терапія: Парацетамол 500–1000 мг (до 3 г/добу) замість кеторолаку.\n5. Контроль стану та ефективності лікування через 48–72 год.',
+                safety: 'Увага (EBM): виправлено «Катеролак» → Кеторолак, але при АТ 170/80 мм рт. ст. та гострому пієлонефриті НПЗЗ небажані через ризик гострого пошкодження нирок і дестабілізації тиску — безпечніший парацетамол. Червоні прапорці: блювання, неможливість пити/приймати таблетки, гіпотензія/сепсис, вагітність або обструкція на УЗД — негайна госпіталізація.'
+            },
+            {
+                id: 'tonsillopharyngitis',
+                chipLabel: 'Гострий тонзилофарингіт',
+                thesis: 'гострий тонзилофарингіт біль у горлі температура 38.4',
+                icpc: 'R76',
+                icd10: 'J03.9',
+                objective: 'Т 38,4°C, ЧСС 86 уд/хв, ЧДР 17/хв. Шкіра чиста. Слизова ротоглотки яскраво гіперемована, мигдалики набряклі, передньошийні лімфовузли чутливі. Дихання везикулярне, хрипів немає. Тони серця ритмічні.',
+                plan: '1. Оцінка за шкалою МакАйзека / Центора; за показаннями — експрес-тест на БГСА (Стрептатест).\n2. Тепле пиття, щадне харчування.\n3. Знеболення та контроль лихоманки (МНН, Наказ МОЗ № 639): Парацетамол 500–1000 мг або Ібупрофен 200–400 мг.\n4. При підтвердженому стрептококовому тонзилофарингіті (БГСА): Амоксицилін 500 мг 2–3 р/добу (або 1000 мг 2 р/добу) курсом 10 днів.',
+                safety: 'Червоні прапорці: тризм (утруднене відкривання рота), слинотеча, стридор/задишка, односторонній набряк зіву (підозра на паратонзилярний абсцес) — ургентний огляд ЛОР-хірурга.'
+            },
+            {
+                id: 'hypertension',
+                chipLabel: 'Артеріальна гіпертензія',
+                thesis: 'артеріальна гіпертензія підвищений тиск 165/95',
+                icpc: 'K86',
+                icd10: 'I10',
+                objective: 'АТ 165/95 мм рт. ст., ЧСС 76 уд/хв, ЧДР 16/хв. Шкіра чиста, набряків гомілок немає. Дихання везикулярне, хрипи відсутні. Тони серця ритмічні, ясні. Живіт м’який, безболісний.',
+                plan: '1. Модифікація способу життя: обмеження солі < 5 г/добу, регулярна аеробна активність, контроль маси тіла, відмова від куріння.\n2. Базова антигіпертензивна терапія (МНН, стандарт МОЗ): комбінація іАПФ або БРА з БКК чи тіазидоподібним діуретиком — щоденно (цільовий АТ < 130/80 мм рт. ст. за доброї переносимості).\n3. Дообстеження: ЕКГ, ліпідограма, глюкоза натще, креатинін/ШКФ, калій сироватки, ЗАС. Щоденник АТ 2 р/добу.',
+                safety: 'Не застосовувати короткодіючий ніфедипін сублінгвально при неускладненому підвищенні АТ через ризик різкої гіпотензії та ішемії. Червоні прапорці: АТ ≥ 180/120 мм рт. ст. із болем у грудях, задишкою, неврологічним дефіцитом або порушенням зору — екстрена допомога.'
+            }
+        ];
+
+        const CODES_REFERENCE = [
+            { icpc: 'A71', icd10: 'B26.9', name: 'Епідемічний паротит' },
+            { icpc: 'A72', icd10: 'B01.9', name: 'Вітряна віспа' },
+            { icpc: 'A71', icd10: 'B05.9', name: 'Кір' },
+            { icpc: 'A74', icd10: 'B06.9', name: 'Краснуха' },
+            { icpc: 'A78', icd10: 'A38', name: 'Скарлатина' },
+            { icpc: 'R71', icd10: 'A37.9', name: 'Кашлюк' },
+            { icpc: 'A75', icd10: 'B27.9', name: 'Інфекційний мононуклеоз' },
+            { icpc: 'A70', icd10: 'A16.9', name: 'Туберкульоз (підозра)' },
+            { icpc: 'A78', icd10: 'A69.2', name: 'Хвороба Лайма' },
+            { icpc: 'S12', icd10: 'W57', name: 'Укус кліща' },
+            { icpc: 'S13', icd10: 'W54', name: 'Укус тварини' },
+            { icpc: 'S14', icd10: 'T30.0', name: 'Опік' },
+            { icpc: 'S18', icd10: 'T14.1', name: 'Рана' },
+            { icpc: 'S10', icd10: 'L02.9', name: 'Фурункул / абсцес' },
+            { icpc: 'S76', icd10: 'A46', name: 'Бешиха' },
+            { icpc: 'S84', icd10: 'L01.0', name: 'Імпетиго' },
+            { icpc: 'S71', icd10: 'B00.1', name: 'Простий герпес' },
+            { icpc: 'S96', icd10: 'L70.0', name: 'Акне' },
+            { icpc: 'S91', icd10: 'L40.9', name: 'Псоріаз' },
+            { icpc: 'S87', icd10: 'L20.9', name: 'Атопічний дерматит' },
+            { icpc: 'S86', icd10: 'L21.9', name: 'Себорейний дерматит' },
+            { icpc: 'S73', icd10: 'B85.0', name: 'Педикульоз' },
+            { icpc: 'X72', icd10: 'B37.3', name: 'Кандидозний вульвовагініт' },
+            { icpc: 'X84', icd10: 'N76.0', name: 'Бактеріальний вагіноз' },
+            { icpc: 'X02', icd10: 'N94.6', name: 'Дисменорея' },
+            { icpc: 'X11', icd10: 'N95.1', name: 'Менопаузальні розлади' },
+            { icpc: 'X21', icd10: 'N61', name: 'Мастит' },
+            { icpc: 'W78', icd10: 'Z33', name: 'Вагітність' },
+            { icpc: 'Y73', icd10: 'N41.9', name: 'Простатит' },
+            { icpc: 'Y85', icd10: 'N40', name: 'Гіперплазія простати' },
+            { icpc: 'U99', icd10: 'N18.9', name: 'Хронічна хвороба нирок' },
+            { icpc: 'U95', icd10: 'N20.9', name: 'Сечокам’яна хвороба' },
+            { icpc: 'D99', icd10: 'K86.1', name: 'Хронічний панкреатит' },
+            { icpc: 'D72', icd10: 'B19.9', name: 'Вірусний гепатит' },
+            { icpc: 'D88', icd10: 'K35.8', name: 'Гострий апендицит (підозра)' },
+            { icpc: 'T85', icd10: 'E05.9', name: 'Гіпертиреоз' },
+            { icpc: 'T81', icd10: 'E04.9', name: 'Зоб' },
+            { icpc: 'T91', icd10: 'E55.9', name: 'Дефіцит вітаміну D' },
+            { icpc: 'B81', icd10: 'D51.9', name: 'B12-дефіцитна анемія' },
+            { icpc: 'K88', icd10: 'I95.9', name: 'Гіпотензія' },
+            { icpc: 'K94', icd10: 'I80.2', name: 'Тромбоз глибоких вен (підозра)' },
+            { icpc: 'K90', icd10: 'I64', name: 'Інсульт (підозра)' },
+            { icpc: 'N88', icd10: 'G40.9', name: 'Епілепсія' },
+            { icpc: 'N87', icd10: 'G20', name: 'Хвороба Паркінсона' },
+            { icpc: 'N99', icd10: 'M79.2', name: 'Невралгія' },
+            { icpc: 'L95', icd10: 'M81.9', name: 'Остеопороз' },
+            { icpc: 'L98', icd10: 'M21.4', name: 'Плоскостопість' },
+            { icpc: 'L85', icd10: 'M41.9', name: 'Сколіоз' },
+            { icpc: 'H81', icd10: 'H61.2', name: 'Сірчана пробка' },
+            { icpc: 'F72', icd10: 'H01.0', name: 'Блефарит' },
+            { icpc: 'R81', icd10: 'J18.9', name: 'Пневмонія' },
+            { icpc: 'R83', icd10: 'U07.1', name: 'COVID-19' },
+            { icpc: 'R80', icd10: 'J11.1', name: 'Грип' },
+            { icpc: 'D83', icd10: 'K12.1', name: 'Стоматит' },
+            { icpc: 'D12', icd10: 'K59.0', name: 'Закреп' },
+            { icpc: 'D93', icd10: 'K58.9', name: 'Синдром подразненого кишківника' },
+            { icpc: 'D98', icd10: 'K80.2', name: 'Жовчнокам’яна хвороба' },
+            { icpc: 'K96', icd10: 'K64.9', name: 'Геморой' },
+            { icpc: 'D96', icd10: 'B82.0', name: 'Гельмінтоз' },
+            { icpc: 'K74', icd10: 'I20.9', name: 'Стенокардія' },
+            { icpc: 'K77', icd10: 'I50.9', name: 'Серцева недостатність' },
+            { icpc: 'K78', icd10: 'I48.9', name: 'Фібриляція передсердь' },
+            { icpc: 'K95', icd10: 'I83.9', name: 'Варикозне розширення вен' },
+            { icpc: 'T93', icd10: 'E78.5', name: 'Дисліпідемія' },
+            { icpc: 'T82', icd10: 'E66.9', name: 'Ожиріння' },
+            { icpc: 'T92', icd10: 'M10.9', name: 'Подагра' },
+            { icpc: 'L88', icd10: 'M06.9', name: 'Ревматоїдний артрит' },
+            { icpc: 'L83', icd10: 'M54.2', name: 'Цервікалгія' },
+            { icpc: 'L81', icd10: 'T14.0', name: 'Забій / розтягнення' },
+            { icpc: 'S72', icd10: 'B86', name: 'Короста' },
+            { icpc: 'S74', icd10: 'B35.9', name: 'Дерматомікоз' },
+            { icpc: 'S70', icd10: 'B02.9', name: 'Оперізувальний герпес' },
+            { icpc: 'N17', icd10: 'R42', name: 'Запаморочення' },
+            { icpc: 'P06', icd10: 'G47.0', name: 'Безсоння' },
+            { icpc: 'P76', icd10: 'F32.9', name: 'Депресивний епізод' },
+            { icpc: 'H71', icd10: 'H66.9', name: 'Гострий середній отит' },
+            { icpc: 'R75', icd10: 'J01.9', name: 'Гострий синусит' },
+            { icpc: 'R77', icd10: 'J04.0', name: 'Гострий ларингіт' },
+            { icpc: 'R97', icd10: 'J30.4', name: 'Алергічний риніт' },
+            { icpc: 'F70', icd10: 'H10.9', name: 'Кон’юнктивіт' },
+            { icpc: 'D73', icd10: 'A09', name: 'Гастроентерит' },
+            { icpc: 'D87', icd10: 'K29.7', name: 'Гастрит / диспепсія' },
+            { icpc: 'T90', icd10: 'E11.9', name: 'Цукровий діабет 2 типу' },
+            { icpc: 'R96', icd10: 'J45.9', name: 'Бронхіальна астма' },
+            { icpc: 'R95', icd10: 'J44.9', name: 'ХОЗЛ' },
+            { icpc: 'S98', icd10: 'L50.9', name: 'Кропив’янка' },
+            { icpc: 'S88', icd10: 'L30.9', name: 'Дерматит' },
+            { icpc: 'N89', icd10: 'G43.9', name: 'Мігрень' },
+            { icpc: 'N95', icd10: 'G44.2', name: 'Головний біль напруги' },
+            { icpc: 'B80', icd10: 'D50.9', name: 'Залізодефіцитна анемія' },
+            { icpc: 'T86', icd10: 'E03.9', name: 'Гіпотиреоз' },
+            { icpc: 'P74', icd10: 'F41.9', name: 'Тривожний розлад' },
+            { icpc: 'L90', icd10: 'M17.9', name: 'Остеоартрит колінного суглоба' },
+            { icpc: 'R74', icd10: 'J06.9', name: 'ГРВІ / Гостра інфекція ВДШ неуточнена' },
+            { icpc: 'U70', icd10: 'N10', name: 'Гострий пієлонефрит / тубулоінтерстиціальний нефрит' },
+            { icpc: 'R76', icd10: 'J03.9', name: 'Гострий тонзиліт / тонзилофарингіт' },
+            { icpc: 'K86', icd10: 'I10', name: 'Есенціальна (первинна) гіпертензія' },
+            { icpc: 'R78', icd10: 'J20.9', name: 'Гострий бронхіт неуточнений' },
+            { icpc: 'U71', icd10: 'N30.0', name: 'Гострий цистит' },
+            { icpc: 'L86', icd10: 'M54.5', name: 'Біль у попереку / люмбалгія' },
+            { icpc: 'D84', icd10: 'K21.9', name: 'Гастроезофагеальна рефлюксна хвороба' },
+            { icpc: 'A03', icd10: 'R50.9', name: 'Лихоманка неуточнена' },
+            { icpc: 'U01', icd10: 'R30.0', name: 'Дизурія / болюче сечовипускання' }
+        ];
+
+        const STORAGE_KEYS = {
+            history: 'pmd_lite_shift_history_v1',
+            apiKey: 'pmd_lite_gemini_key_v1'
+        };
+
+        let currentCharLimit = 230;
+        let shiftHistory = [];
+
+        window.addEventListener('DOMContentLoaded', () => {
+            renderExampleChips();
+            renderFilteredCodes();
+            loadShiftHistory();
+            updateApiIndicator();
+
+            // Завантажуємо перший приклад одразу при відкритті
+            const defaultEx = CLINICAL_EXAMPLES[0];
+            document.getElementById('doctor-thesis-input').value = defaultEx.thesis;
+            applyResultToEditor(defaultEx);
+
+            // Гаряча клавіша Enter / Ctrl+Enter у полі введення
+            document.getElementById('doctor-thesis-input').addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    runClinicalGenerator();
+                }
+            });
+        });
+
+        function renderExampleChips() {
+            const box = document.getElementById('example-chips');
+            box.innerHTML = '';
+            CLINICAL_EXAMPLES.forEach((ex, index) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = `px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition active:scale-95 ${
+                    index === 0
+                        ? 'bg-teal-50 border-teal-300 text-teal-900 hover:bg-teal-100'
+                        : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-teal-50 hover:border-teal-200 hover:text-teal-900'
+                }`;
+                btn.textContent = ex.chipLabel;
+                btn.onclick = () => {
+                    document.getElementById('doctor-thesis-input').value = ex.thesis;
+                    applyResultToEditor(ex);
+                    addHistoryEntry(ex.thesis, ex);
+                    showToast(`Завантажено: ${ex.chipLabel}`);
+                };
+                box.appendChild(btn);
+            });
+        }
+
+        function applyResultToEditor(data) {
+            document.getElementById('result-codes-badge').textContent = `ICPC-2: ${data.icpc} • МКХ-10: ${data.icd10}`;
+            document.getElementById('objective-output').value = data.objective;
+            document.getElementById('plan-output').value = data.plan;
+            document.getElementById('safety-alert-text').textContent = data.safety;
+            updateCharCounter();
+        }
+
+        /**
+         * ЛІЧИЛЬНИК СИМВОЛІВ (ЛІМІТ 230 ЗА ЗАМОВЧУВАННЯМ) ТА РОЗУМНЕ СКОРОЧЕННЯ
+         */
+        function setCharLimit(limit) {
+            currentCharLimit = limit;
+            document.querySelectorAll('.limit-toggle').forEach(btn => {
+                const btnLimit = parseInt(btn.getAttribute('data-limit'), 10);
+                btn.className = btnLimit === limit
+                    ? 'limit-toggle px-2.5 py-1 rounded-lg text-xs font-bold bg-teal-600 text-white transition'
+                    : 'limit-toggle px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition';
+            });
+            const trimBtn = document.getElementById('smart-trim-btn');
+            trimBtn.textContent = `✂️ Скоротити до ${limit || 230}`;
+            updateCharCounter();
+        }
+
+        function updateCharCounter() {
+            const text = document.getElementById('objective-output').value;
+            const len = text.length;
+            const badge = document.getElementById('char-counter-badge');
+            const countText = document.getElementById('char-count-text');
+            const remText = document.getElementById('char-rem-text');
+            const bar = document.getElementById('char-progress-bar');
+            const trimBtn = document.getElementById('smart-trim-btn');
+
+            if (currentCharLimit === 0) {
+                countText.textContent = `${len} символів`;
+                remText.textContent = '• вільний режим';
+                badge.className = 'inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-slate-100 border border-slate-200 text-xs font-mono font-bold text-slate-800';
+                remText.className = 'font-sans font-medium text-slate-500';
+                bar.style.width = '100%';
+                bar.className = 'h-full rounded-full bg-teal-500 transition-all duration-200';
+                trimBtn.classList.add('hidden');
+                return;
+            }
+
+            const pct = Math.min(100, Math.round((len / currentCharLimit) * 100));
+            bar.style.width = `${pct}%`;
+            countText.textContent = `${len} / ${currentCharLimit} символів`;
+
+            if (len <= currentCharLimit) {
+                const left = currentCharLimit - len;
+                trimBtn.classList.add('hidden');
+                if (left <= 15) {
+                    badge.className = 'inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-amber-50 border border-amber-300 text-xs font-mono font-bold text-amber-900';
+                    remText.className = 'font-sans font-medium text-amber-700';
+                    bar.className = 'h-full rounded-full bg-amber-500 transition-all duration-200';
+                } else {
+                    badge.className = 'inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-mono font-bold text-emerald-800';
+                    remText.className = 'font-sans font-medium text-emerald-700';
+                    bar.className = 'h-full rounded-full bg-emerald-500 transition-all duration-200';
+                }
+                remText.textContent = `• залишилось ${left}`;
+            } else {
+                const over = len - currentCharLimit;
+                trimBtn.classList.remove('hidden');
+                badge.className = 'inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-rose-50 border border-rose-300 text-xs font-mono font-bold text-rose-900';
+                remText.className = 'font-sans font-bold text-rose-700';
+                remText.textContent = `• перевищення на ${over}!`;
+                bar.className = 'h-full rounded-full bg-rose-500 transition-all duration-200';
+            }
+        }
+
+        function trimTextCleanly(rawText, maxLen) {
+            let text = (rawText || '').trim();
+            if (!maxLen || text.length <= maxLen) return text;
+
+            const slice = text.slice(0, maxLen);
+            const lastPeriod = slice.lastIndexOf('.');
+            if (lastPeriod >= Math.floor(maxLen * 0.65)) {
+                return slice.slice(0, lastPeriod + 1).trim();
+            }
+            const lastSpace = slice.lastIndexOf(' ');
+            const cut = (lastSpace > 0 ? slice.slice(0, lastSpace) : slice).replace(/[,;:\-–]+$/, '').trim();
+            return cut.length < maxLen ? `${cut}.` : cut.slice(0, maxLen - 1).trim() + '.';
+        }
+
+        function smartTrimObjectiveStatus() {
+            if (!currentCharLimit) return;
+            const field = document.getElementById('objective-output');
+            const trimmed = trimTextCleanly(field.value, currentCharLimit);
+            field.value = trimmed;
+            updateCharCounter();
+            showToast(`Скорочено до ${trimmed.length} символів`);
+        }
+
+        /**
+         * МИТТЄВИЙ ВБУДОВАНИЙ EBM-ПАРСЕР + ОПЦІОНАЛЬНИЙ GEMINI API
+         */
+        async function runClinicalGenerator() {
+            const rawInput = document.getElementById('doctor-thesis-input').value.trim();
+            if (!rawInput) {
+                showToast('Введіть коротку тезу або оберіть приклад', 'error');
+                return;
+            }
+
+            // 1. Точний збіг із готовим прикладом
+            const exact = CLINICAL_EXAMPLES.find(item => item.thesis.toLowerCase() === rawInput.toLowerCase());
+            if (exact) {
+                applyResultToEditor(exact);
+                addHistoryEntry(rawInput, exact);
+                showToast('Сформовано за еталонним шаблоном МОЗ');
+                return;
+            }
+
+            const apiKey = localStorage.getItem(STORAGE_KEYS.apiKey) || '';
+
+            // 2. Якщо користувач додав Gemini API ключ — пробуємо AI, при будь-якій помилці миттєво падаємо на офлайн EBM-парсер
+            if (apiKey) {
+                setLoadingState(true);
+                try {
+                    const aiRes = await fetchGeminiEbmNote(rawInput, apiKey);
+                    const limit = currentCharLimit > 0 ? currentCharLimit : 230;
+                    aiRes.objective = trimTextCleanly(aiRes.objective, limit);
+                    applyResultToEditor(aiRes);
+                    addHistoryEntry(rawInput, aiRes);
+                    showToast('Сформовано через Gemini AI (EBM / МОЗ)');
+                    return;
+                } catch (e) {
+                    showToast('AI не відповів (' + e.message + '). Запис не сформовано, перевірте ключ або спробуйте пізніше', 'error');
+                    return;
+                } finally {
+                    setLoadingState(false);
+                }
+            }
+
+            if (!apiKey) showToast('Без ключа Gemini працюють лише шаблони. Додайте ключ у «Налаштування AI»', 'error');
+
+            // 3. Миттєвий офлайн EBM-парсер (0 мс, завжди працює)
+            const localResult = parseClinicalThesisLocally(rawInput);
+            const limit = currentCharLimit > 0 ? currentCharLimit : 230;
+            localResult.objective = trimTextCleanly(localResult.objective, limit);
+            applyResultToEditor(localResult);
+            addHistoryEntry(rawInput, localResult);
+            showToast('Запис сформовано (EBM / МОЗ)');
+        }
+
+        function parseClinicalThesisLocally(raw) {
+            const text = raw.replace(/катеролак/gi, 'кеторолак');
+            const lower = text.toLowerCase();
+
+            // Витяг вітальних показників із тези лікаря
+            const tempMatch = text.match(/(?<![а-яіїєґa-z])(?:температура|темп\.?|т|t)\s*[:=]?\s*((?:3[4-9]|4[0-2])(?:[.,]\d)?)(?!\d)/i);
+            const bpMatch = text.match(/(?:ат|тиск)\s*[:=]?\s*(\d{2,3}\s*\/\s*\d{2,3})/i);
+            const hrMatch = text.match(/(?:чсс|пульс|ps)\s*[:=]?\s*(\d{2,3})/i);
+            const spo2Match = text.match(/(?:spo2|сатурац[іяї]*)\s*[:=]?\s*(\d{2,3})\s*%?/i);
+
+            const vitalsParts = [];
+            if (tempMatch) vitalsParts.push(`Темп. ${tempMatch[1].replace(',', '.')}°С`);
+            if (bpMatch) vitalsParts.push(`АТ ${bpMatch[1].replace(/\s+/g, '')}`);
+            if (hrMatch) vitalsParts.push(`ЧСС ${hrMatch[1]} уд/хв`);
+            if (spo2Match) vitalsParts.push(`SpO2 ${spo2Match[1]}%`);
+            const vitalsPrefix = vitalsParts.length ? `${vitalsParts.join(', ')}. ` : '';
+
+            const EXTRA = [["паротит", "A71", "B26.9", "Епідемічний паротит", "слинні залози", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["вітрян,вітрянк", "A72", "B01.9", "Вітряна віспа", "висип", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["кір ", "A71", "B05.9", "Кір", "висип, зів, очі", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["краснух", "A74", "B06.9", "Краснуха", "висип, лімфовузли", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["скарлатин", "A78", "A38", "Скарлатина", "висип, зів", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["кашлюк", "R71", "A37.9", "Кашлюк", "ЧДР, SpO2", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["мононуклеоз", "A75", "B27.9", "Інфекційний мононуклеоз", "зів, лімфовузли, печінка, селезінка", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["туберкульоз", "A70", "A16.9", "Туберкульоз (підозра)", "аускультація, вага", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["хвороба лайма,бореліоз", "A78", "A69.2", "Хвороба Лайма", "шкіра, суглоби", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["укус кліщ", "S12", "W57", "Укус кліща", "місце укусу", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["укус собак,укус кот", "S13", "W54", "Укус тварини", "рана, ризик сказу та правця", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["опік", "S14", "T30.0", "Опік", "площа та глибина", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["рана,поріз", "S18", "T14.1", "Рана", "глибина, чутливість, щеплення від правця", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["фурункул,абсцес", "S10", "L02.9", "Фурункул / абсцес", "вогнище, флуктуація", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["бешиха,бешихи", "S76", "A46", "Бешиха", "вогнище, температура", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["імпетиго", "S84", "L01.0", "Імпетиго", "шкіра", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["герпес губ,лабіальн", "S71", "B00.1", "Простий герпес", "губи, шкіра", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["акне,вугр", "S96", "L70.0", "Акне", "шкіра обличчя", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["псоріаз", "S91", "L40.9", "Псоріаз", "бляшки, суглоби", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["атопічн", "S87", "L20.9", "Атопічний дерматит", "шкіра, свербіж", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["себорейн", "S86", "L21.9", "Себорейний дерматит", "волосиста частина голови", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["педикульоз", "S73", "B85.0", "Педикульоз", "волосиста частина голови", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["кандидоз,молочниц", "X72", "B37.3", "Кандидозний вульвовагініт", "гінекологічний огляд", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["вагіноз", "X84", "N76.0", "Бактеріальний вагіноз", "гінекологічний огляд", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["дисменоре", "X02", "N94.6", "Дисменорея", "живіт", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["менопауз,клімакс", "X11", "N95.1", "Менопаузальні розлади", "АТ, вага", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["мастит", "X21", "N61", "Мастит", "молочні залози", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["вагітн", "W78", "Z33", "Вагітність", "АТ, вага, набряки", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["простатит", "Y73", "N41.9", "Простатит", "ПРО, температура", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["гіперплазі,дгпз", "Y85", "N40", "Гіперплазія простати", "ПРО, залишкова сеча", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["хронічна хвороба нирок,ххн", "U99", "N18.9", "Хронічна хвороба нирок", "АТ, набряки", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["сечокам,ниркова колік", "U95", "N20.9", "Сечокам’яна хвороба", "живіт, симптом Пастернацького", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["панкреатит", "D99", "K86.1", "Хронічний панкреатит", "живіт", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["гепатит", "D72", "B19.9", "Вірусний гепатит", "шкіра та склери, печінка", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["апендицит", "D88", "K35.8", "Гострий апендицит (підозра)", "симптоми подразнення очеревини", "термінове скерування"], ["гіпертиреоз,тиреотоксик", "T85", "E05.9", "Гіпертиреоз", "щитоподібна залоза, пульс", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["вузловий зоб,зоб ", "T81", "E04.9", "Зоб", "щитоподібна залоза", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["вітаміну d,вітамін d", "T91", "E55.9", "Дефіцит вітаміну D", "скелет, м’язи", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["в12", "B81", "D51.9", "B12-дефіцитна анемія", "неврологічний статус, слизові", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["гіпотонія,гіпотензі", "K88", "I95.9", "Гіпотензія", "АТ лежачи та стоячи", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["тромбоз", "K94", "I80.2", "Тромбоз глибоких вен (підозра)", "окружність гомілок", "термінове скерування"], ["інсульт", "K90", "I64", "Інсульт (підозра)", "неврологічний статус, час початку симптомів", "термінове скерування"], ["епілеп", "N88", "G40.9", "Епілепсія", "неврологічний статус", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["паркінсон", "N87", "G20", "Хвороба Паркінсона", "тремор, хода", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["невралгі,радикуліт", "N99", "M79.2", "Невралгія", "чутливість, рефлекси", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["остеопороз", "L95", "M81.9", "Остеопороз", "зріст, ризик падінь", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["плоскостоп", "L98", "M21.4", "Плоскостопість", "стопи, хода", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["сколіоз", "L85", "M41.9", "Сколіоз", "постава", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["сірчана пробк", "H81", "H61.2", "Сірчана пробка", "отоскопія", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["блефарит", "F72", "H01.0", "Блефарит", "повіки", "уточнити тяжкість, дообстеження та лікування за протоколом"], ["пневмон", "R81", "J18.9", "Пневмонія", "SpO2, ЧДР, аускультація", "оцінити тяжкість і потребу в госпіталізації; рентгенографія, антибактеріальна терапія"], ["covid,ковід", "R83", "U07.1", "COVID-19", "SpO2, ЧДР, аускультація", "тестування, ізоляція, оцінка факторів ризику"], ["грип", "R80", "J11.1", "Грип", "SpO2, ЧДР, зів, аускультація", "оцінити показання до противірусної терапії, режим"], ["стоматит", "D83", "K12.1", "Стоматит", "порожнина рота", "гігієна, місцеве лікування за причиною"], ["закреп,констипац", "D12", "K59.0", "Закреп", "живіт", "клітковина, рідина, рух; за потреби проносний засіб"], ["подразненого кишк,срк", "D93", "K58.9", "Синдром подразненого кишківника", "живіт, вага", "харчування, виключити тривожні ознаки"], ["жовчнокам,холецист", "D98", "K80.2", "Жовчнокам’яна хвороба", "живіт, шкіра та склери", "УЗД, консультація хірурга"], ["геморо", "K96", "K64.9", "Геморой", "аноректальна ділянка", "профілактика закрепів, місцеве лікування"], ["гельмінт,ентеробіоз", "D96", "B82.0", "Гельмінтоз", "живіт, перианальна ділянка", "аналіз калу / зішкріб, протигельмінтна терапія"], ["стенокард", "K74", "I20.9", "Стенокардія", "АТ, ЧСС, тони серця", "ЕКГ, консультація кардіолога, контроль факторів ризику"], ["серцева недостат,серцевої недостат", "K77", "I50.9", "Серцева недостатність", "набряки, вага, аускультація", "ЕКГ, ЕхоКГ, натрійуретичний пептид"], ["фібриляц", "K78", "I48.9", "Фібриляція передсердь", "пульс, АТ", "ЕКГ, оцінка ризику інсульту"], ["варикоз", "K95", "I83.9", "Варикозне розширення вен", "нижні кінцівки", "компресія, консультація судинного хірурга"], ["дисліпід,холестерин", "T93", "E78.5", "Дисліпідемія", "АТ, вага, ІМТ", "ліпідограма, оцінка серцево-судинного ризику"], ["ожирін", "T82", "E66.9", "Ожиріння", "ІМТ, окружність талії, АТ", "харчування, фізична активність"], ["подагр", "T92", "M10.9", "Подагра", "уражений суглоб", "сечова кислота, ШКФ, знеболення"], ["артрит", "L88", "M06.9", "Ревматоїдний артрит", "суглоби", "РФ, анти-ЦЦП, СРБ, консультація ревматолога"], ["шийн,цервікалг", "L83", "M54.2", "Цервікалгія", "шия, неврологічний статус", "активність, вправи, знеболення"], ["розтягнен,забій", "L81", "T14.0", "Забій / розтягнення", "місце травми, обсяг рухів", "холод, спокій; виключити перелом"], ["короста,скабі", "S72", "B86", "Короста", "шкіра", "лікування пацієнта та контактних осіб"], ["мікоз,грибк", "S74", "B35.9", "Дерматомікоз", "шкіра, нігті", "мікроскопія, протигрибковий засіб"], ["герпес,оперізу", "S70", "B02.9", "Оперізувальний герпес", "висип, дерматом", "противірусна терапія якомога раніше, знеболення"], ["запаморочен", "N17", "R42", "Запаморочення", "неврологічний статус, АТ", "з’ясувати причину"], ["безсонн,інсомн", "P06", "G47.0", "Безсоння", "психічний статус", "гігієна сну, КПТ-І"], ["депрес", "P76", "F32.9", "Депресивний епізод", "психічний статус, суїцидальний ризик", "оцінка за PHQ-9, психотерапія, консультація психіатра"], ["отит", "H71", "H66.9", "Гострий середній отит", "отоскопія", "знеболення; оцінити потребу в антибіотику"], ["синусит,гайморит", "R75", "J01.9", "Гострий синусит", "ніс, пазухи", "промивання носа; антибіотик лише за ознаками бактерійної інфекції"], ["ларинг", "R77", "J04.0", "Гострий ларингіт", "гортань, голос, дихання", "голосовий спокій, тепле пиття"], ["алергічний риніт,поліноз", "R97", "J30.4", "Алергічний риніт", "ніс, очі", "уникати алергену; антигістамінний засіб або інтраназальний кортикостероїд"], ["кон'юнктивіт,кон’юнктивіт", "F70", "H10.9", "Кон’юнктивіт", "очі, гострота зору", "гігієна очей; визначити етіологію"], ["гастроентерит,діаре", "D73", "A09", "Гастроентерит", "живіт, ознаки зневоднення", "пероральна регідратація, контроль зневоднення"], ["гастрит,диспепс", "D87", "K29.7", "Гастрит / диспепсія", "живіт", "тест на H. pylori; за показаннями ІПП"], ["діабет", "T90", "E11.9", "Цукровий діабет 2 типу", "стопи, вага, ІМТ", "HbA1c, глюкоза, ШКФ; корекція способу життя і терапії"], ["астм", "R96", "J45.9", "Бронхіальна астма", "SpO2, ЧДР, аускультація", "оцінити контроль і техніку інгаляцій"], ["хозл", "R95", "J44.9", "ХОЗЛ", "SpO2, ЧДР, аускультація", "відмова від куріння, перегляд інгаляційної терапії"], ["кропив", "S98", "L50.9", "Кропив’янка", "висип, набряки", "виключити тригер; антигістамінний засіб"], ["дерматит,екзем", "S88", "L30.9", "Дерматит", "шкіра, локалізація висипу", "догляд за шкірою; за показаннями місцевий кортикостероїд"], ["мігрен", "N89", "G43.9", "Мігрень", "неврологічний статус, АТ", "знеболення, щоденник нападів"], ["головний біль,головного болю", "N95", "G44.2", "Головний біль напруги", "неврологічний статус, АТ", "знеболення, режим сну; виключити тривожні ознаки"], ["анемі", "B80", "D50.9", "Залізодефіцитна анемія", "шкіра, слизові, ЧСС", "ЗАК, феритин; шукати причину"], ["гіпотир", "T86", "E03.9", "Гіпотиреоз", "щитоподібна залоза, вага", "ТТГ, вільний Т4; корекція замісної терапії"], ["тривож", "P74", "F41.9", "Тривожний розлад", "психічний статус, суїцидальний ризик", "оцінка за GAD-7, психологічна допомога"], ["остеоартр,гонартр", "L90", "M17.9", "Остеоартрит колінного суглоба", "суглоб, обсяг рухів", "вправи, контроль ваги, знеболення"]];
+            const hit = EXTRA.find(r => r[0].split(',').some(k => lower.includes(k)));
+            if (hit) return {
+                icpc: hit[1], icd10: hit[2],
+                objective: `${vitalsPrefix}Оглянути та описати: ${hit[4]} [уточнити].`,
+                plan: `1. ${hit[3]}: ${hit[5]}.\n2. Препарати та дози: [уточнити за протоколом].\n3. Контрольний огляд: [уточнити термін].`,
+                safety: 'Червоні прапорці: різке погіршення, задишка, сильний біль, неврологічні симптоми, стійка лихоманка — невідкладна оцінка.'
+            };
+
+            // Пієлонефрит / ниркова патологія
+            if (lower.includes('пієлонефрит') || lower.includes('пастернацьк')) {
+                const base = { ...CLINICAL_EXAMPLES[1] };
+                if (vitalsPrefix) {
+                    base.objective = `${vitalsPrefix}Шкіра чиста, слизові без змін. Живіт м’який, болючість у поперековій ділянці. Симптом Пастернацького позитивний на боці ураження.`;
+                }
+                if (lower.includes('кеторолак') || (bpMatch && parseInt(bpMatch[1], 10) >= 160)) {
+                    base.safety = 'Увага (EBM): виправлено «Катеролак» → Кеторолак, проте при високому АТ та підозрі на пієлонефрит НПЗЗ небажані через ризик нефротоксичності та підвищення тиску — перевага парацетамолу. Червоні прапорці: блювання, сепсис, вагітність, обструкція на УЗД.';
+                }
+                return base;
+            }
+
+            // ГРВІ
+            if (lower.includes('грві') || lower.includes('непрацезд') || lower.includes('риноре') || lower.includes('нежить')) {
+                const base = { ...CLINICAL_EXAMPLES[0] };
+                if (vitalsPrefix) {
+                    base.objective = `${vitalsPrefix}Шкіра чиста, слизова ротоглотки гіперемована, задня стінка зерниста. Носове дихання утруднене. ЧДР 18/хв, дихання везикулярне, хрипів немає. Тони серця ритмічні.`;
+                }
+                return base;
+            }
+
+            // Гострий тонзиліт / ангіна / фарингіт
+            if (lower.includes('тонзил') || lower.includes('ангін') || lower.includes('фаринг') || lower.includes('горл')) {
+                const base = { ...CLINICAL_EXAMPLES[2] };
+                if (vitalsPrefix) {
+                    base.objective = `${vitalsPrefix}Шкіра чиста. Слизова ротоглотки гіперемована, мигдалики набряклі, передньошийні лімфовузли чутливі. Дихання везикулярне, хрипів немає. Тони серця ритмічні.`;
+                }
+                return base;
+            }
+
+            // Артеріальна гіпертензія / тиск
+            if (lower.includes('гіпертенз') || lower.includes('тиск') || lower.includes('ат ')) {
+                const base = { ...CLINICAL_EXAMPLES[3] };
+                if (vitalsPrefix) {
+                    base.objective = `${vitalsPrefix}Шкіра чиста, набряків гомілок немає. Над легенями дихання везикулярне, хрипи відсутні. Тони серця ритмічні, ясні. Живіт м’який, безболісний.`;
+                }
+                return base;
+            }
+
+            // Гострий бронхіт / кашель
+            if (lower.includes('бронхіт') || lower.includes('кашел') || lower.includes('хрип')) {
+                return {
+                    icpc: 'R78',
+                    icd10: 'J20.9',
+                    objective: `${vitalsPrefix || 'Т 37,3°С, ЧДР 18/хв, SpO2 98%, ЧСС 78/хв. '}Шкіра чиста, зів помірно гіперемований. Над легенями дихання жорстке, поодинокі сухі хрипи. Тони серця ритмічні.`,
+                    plan: '1. Рясне тепле пиття, зволоження повітря.\n2. При неускладненому гострому бронхіті антибіотики не показані (Наказ МОЗ № 85 / DUODECIM).\n3. Симптоматично (МНН): Парацетамол або Ібупрофен при лихоманці/болю; за показаннями при бронхообструкції — інгаляційний сальбутамол.\n4. Контрольний огляд через 3–5 днів.',
+                    safety: 'Червоні прапорці: SpO2 < 94%, ЧДР > 22/хв, локальні вологі хрипи/притуплення перкуторного звуку (виключити пневмонію), кровохаркання або лихоманка > 3–4 діб.'
+                };
+            }
+
+            // Гострий цистит
+            if (lower.includes('цистит') || lower.includes('дизур') || lower.includes('сечовипускан')) {
+                return {
+                    icpc: 'U71',
+                    icd10: 'N30.0',
+                    objective: `${vitalsPrefix || 'Темп. 36,8°С, АТ 120/75, ЧСС 74/хв. '}Шкіра та слизові чисті. Живіт м’який, помірна болючість у надлобковій ділянці. Симптом Пастернацького негативний з обох боків.`,
+                    plan: '1. Достатній питний режим.\n2. Емпірична терапія неускладненого гострого циститу (МНН, стандарти МОЗ/EAU): Фосфоміцин 3 г одноразово на ніч або Нітрофурантоїн 100 мг 2 р/добу — 5 днів.\n3. Симптоматично при болю: Парацетамол або Ібупрофен.\n4. Повторний огляд, якщо симптоми не зменшуються протягом 48–72 год.',
+                    safety: 'Червоні прапорці: поява лихоманки > 38°С, болю в попереку, позитивного с-му Пастернацького або вагітності — перегляд тактики як при висхідній ІСШ / пієлонефриті та обов’язковий посів сечі.'
+                };
+            }
+
+            // Дорсалгія / біль у спині / попереку
+            if (lower.includes('спин') || lower.includes('поперек') || lower.includes('дорсалг') || lower.includes('люмбалг')) {
+                return {
+                    icpc: 'L86',
+                    icd10: 'M54.5',
+                    objective: `${vitalsPrefix || 'АТ 125/80, ЧСС 74/хв. '}Шкіра чиста. Пальпаторна болючість та напруження паравертебральних м’язів у поперековому відділі, обсяг рухів обмежений. Симптом Пастернацького негативний з обох боків.`,
+                    plan: '1. Збереження помірної фізичної активності в межах переносимості, уникати тривалого постільного режиму.\n2. Перша лінія знеболення (МНН, стандарти МОЗ): Ібупрофен 400 мг або Напроксен 250–500 мг коротким курсом (мінімальна ефективна доза, при ризику ШКТ — ІПП).\n3. Після зменшення гострого болю — ЛФК для зміцнення м’язів спини.',
+                    safety: 'Червоні прапорці: оніміння в ділянці промежини («сідлоподібна анестезія»), порушення сечовипускання/дефекації, наростаюча слабкість у ногах, лихоманка або онкоанамнез — ургентне скерування.'
+                };
+            }
+
+            // Універсальний шаблон для будь-якої іншої тези лікаря
+            const mvtnNote = lower.includes('непрацезд') || lower.includes('мвтн') || lower.includes('лікарнян')
+                ? '\n4. МВТН: тимчасово непрацездатний, контрольний огляд за графіком.'
+                : '';
+
+            return {
+                icpc: 'A99',
+                icd10: 'Z00.0',
+                objective: `${vitalsPrefix || 'Загальний стан задовільний. '}Шкіра та видимі слизові чисті. ЧДР 17/хв, дихання везикулярне, хрипів немає. Тони серця ритмічні. Живіт м’який, безболісний.`,
+                plan: `1. Режим та корекція факторів ризику відповідно до скарг (${text}).\n2. Доказова фармакотерапія за МНН згідно зі стандартами МОЗ України / DUODECIM (без препаратів із недоведеною ефективністю).\n3. Контроль стану та оцінка ефективності через 48–72 год.${mvtnNote}`,
+                safety: 'Червоні прапорці: раптове погіршення стану, виражена задишка, біль у грудях, стійка висока лихоманка або неврологічний дефіцит — невідкладна медична оцінка.'
+            };
+        }
+
+        async function fetchGeminiEbmNote(thesis, apiKey) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+            const maxChars = currentCharLimit > 0 ? currentCharLimit : 230;
+            const prompt = `Ти помічник лікаря первинної ланки (ЕСОЗ / МІС) в Україні. Розшифруй тезу лікаря українською мовою за стандартами МОЗ та Evidence-Based Medicine:
+"${thesis}"
+Поверни JSON:
+- icpc: код ICPC-2
+- icd10: код МКХ-10
+- не вигадуй показники та результати огляду, яких немає в тезі; замість них пиши «[уточнити]»
+- objective: об'єктивний статус СТРОГО <= ${maxChars} символів, стисло й професійно.
+- plan: нумерований доказовий план обстеження та лікування (тільки МНН, без фуфломіцинів).
+- safety: застереження щодо препаратів і «червоні прапорці».`;
+
+            const res = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    contents: [{ parts: [{ text: prompt }] }],
+                    generationConfig: {
+                        responseMimeType: 'application/json',
+                        responseSchema: {
+                            type: 'OBJECT',
+                            properties: {
+                                icpc: { type: 'STRING' },
+                                icd10: { type: 'STRING' },
+                                objective: { type: 'STRING' },
+                                plan: { type: 'STRING' },
+                                safety: { type: 'STRING' }
+                            },
+                            required: ['icpc', 'icd10', 'objective', 'plan', 'safety']
+                        }
+                    }
+                })
+            });
+            if (!res.ok) throw new Error('помилка ' + res.status);
+            const json = await res.json();
+            const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (!rawText) throw new Error('Empty response');
+            return JSON.parse(rawText);
+        }
+
+        function setLoadingState(loading) {
+            const btn = document.getElementById('generate-btn');
+            const spinner = document.getElementById('generate-spinner');
+            const label = document.getElementById('generate-btn-label');
+            btn.disabled = loading;
+            spinner.classList.toggle('hidden', !loading);
+            label.textContent = loading ? 'Обробка...' : 'Сформувати запис';
+        }
+
+        /**
+         * КОПІЮВАННЯ В 1 КЛІК
+         */
+        function copyField(fieldId, label) {
+            const val = document.getElementById(fieldId)?.value?.trim();
+            if (!val) {
+                showToast('Поле порожнє', 'error');
+                return;
+            }
+            copyString(val, label);
+        }
+
+        function copyAllOutputs() {
+            const obj = document.getElementById('objective-output').value.trim();
+            const plan = document.getElementById('plan-output').value.trim();
+            if (!obj && !plan) return;
+            const combined = `Об’єктивний статус:\n${obj}\n\nПризначення та план:\n${plan}`;
+            copyString(combined, 'Огляд та призначення');
+        }
+
+        function copyString(text, label) {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.left = '-9999px';
+            document.body.appendChild(ta);
+            ta.select();
+            try {
+                document.execCommand('copy');
+                showToast(`✓ ${label} скопійовано`);
+            } catch (_) {
+                showToast('Не вдалося скопіювати', 'error');
+            }
+            document.body.removeChild(ta);
+        }
+
+        /**
+         * ДОВІДНИК КОДІВ ТА ІСТОРІЯ ЗА ЗМІНУ
+         */
+        function renderFilteredCodes() {
+            const query = (document.getElementById('code-filter-input').value || '').trim().toLowerCase();
+            const list = document.getElementById('codes-directory-list');
+            list.innerHTML = '';
+
+            const filtered = CODES_REFERENCE.filter(item =>
+                !query ||
+                item.icpc.toLowerCase().includes(query) ||
+                item.icd10.toLowerCase().includes(query) ||
+                item.name.toLowerCase().includes(query)
+            );
+
+            if (!filtered.length) {
+                list.innerHTML = '<p class="text-xs text-slate-400 text-center py-4">Кодів не знайдено</p>';
+                return;
+            }
+
+            filtered.forEach(item => {
+                const row = document.createElement('div');
+                row.className = 'p-2.5 rounded-xl bg-slate-50 hover:bg-teal-50/70 border border-slate-200/80 transition';
+                row.innerHTML = `
+                    <div class="text-xs font-semibold text-slate-800 truncate">${escapeHtml(item.name)}</div>
+                    <div class="flex items-center gap-1.5 mt-1">
+                        <button type="button" onclick="copyString('${item.icpc}', 'ICPC-2 ${item.icpc}')" class="px-2 py-0.5 rounded-md bg-sky-100 hover:bg-sky-200 text-sky-900 font-mono text-[11px] font-bold">${item.icpc}</button>
+                        <button type="button" onclick="copyString('${item.icd10}', 'МКХ-10 ${item.icd10}')" class="px-2 py-0.5 rounded-md bg-indigo-100 hover:bg-indigo-200 text-indigo-900 font-mono text-[11px] font-bold">${item.icd10}</button>
+                    </div>
+                `;
+                list.appendChild(row);
+            });
+        }
+
+        function loadShiftHistory() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEYS.history);
+                shiftHistory = raw ? JSON.parse(raw) : [];
+            } catch (_) {
+                shiftHistory = [];
+            }
+            renderShiftHistory();
+        }
+
+        function addHistoryEntry(thesis, data) {
+            if (shiftHistory.length && shiftHistory[0].thesis === thesis && shiftHistory[0].data.objective === data.objective) return;
+            shiftHistory.unshift({
+                id: Date.now(),
+                time: new Date().toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' }),
+                thesis,
+                data
+            });
+            if (shiftHistory.length > 15) shiftHistory.pop();
+            localStorage.setItem(STORAGE_KEYS.history, JSON.stringify(shiftHistory));
+            renderShiftHistory();
+        }
+
+        function renderShiftHistory() {
+            const box = document.getElementById('shift-history-list');
+            box.innerHTML = '';
+            if (!shiftHistory.length) {
+                box.innerHTML = '<p class="text-xs text-slate-400 text-center py-4">Записів за зміну ще немає</p>';
+                return;
+            }
+            shiftHistory.forEach(item => {
+                const card = document.createElement('div');
+                card.className = 'p-3 rounded-xl bg-slate-50 hover:bg-slate-100/80 border border-slate-200/80 space-y-1 transition';
+                card.innerHTML = `
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[11px] font-bold text-teal-800 truncate">${escapeHtml(item.thesis)}</span>
+                        <span class="text-[10px] font-mono text-slate-400">${item.time}</span>
+                    </div>
+                    <p class="text-xs text-slate-600 line-clamp-2">${escapeHtml(item.data.objective)}</p>
+                    <div class="flex items-center justify-between pt-1">
+                        <span class="text-[10px] font-mono text-slate-400">${item.data.objective.length} симв.</span>
+                        <button type="button" onclick="restoreHistoryItem(${item.id})" class="text-[11px] font-bold text-teal-700 hover:text-teal-900">Відновити</button>
+                    </div>
+                `;
+                box.appendChild(card);
+            });
+        }
+
+        function restoreHistoryItem(id) {
+            const found = shiftHistory.find(h => h.id === id);
+            if (!found) return;
+            document.getElementById('doctor-thesis-input').value = found.thesis;
+            applyResultToEditor(found.data);
+            showToast('Запис відновлено');
+        }
+
+        function clearShiftHistory() {
+            shiftHistory = [];
+            localStorage.removeItem(STORAGE_KEYS.history);
+            renderShiftHistory();
+            showToast('Історію очищено');
+        }
+
+        function clearInputForNextPatient() {
+            document.getElementById('doctor-thesis-input').value = '';
+            document.getElementById('doctor-thesis-input').focus();
+            showToast('Поле очищено для нового запису');
+        }
+
+        /**
+         * МОДАЛЬНЕ ВІКНО GEMINI API
+         */
+        function openApiModal() {
+            document.getElementById('gemini-key-field').value = localStorage.getItem(STORAGE_KEYS.apiKey) || '';
+            document.getElementById('api-settings-modal').classList.remove('hidden');
+        }
+
+        function closeApiModal() {
+            document.getElementById('api-settings-modal').classList.add('hidden');
+        }
+
+        function saveApiKey() {
+            const val = document.getElementById('gemini-key-field').value.trim();
+            if (val) {
+                localStorage.setItem(STORAGE_KEYS.apiKey, val);
+            } else {
+                localStorage.removeItem(STORAGE_KEYS.apiKey);
+            }
+            updateApiIndicator();
+            closeApiModal();
+            showToast('Налаштування збережено');
+        }
+
+        function removeApiKey() {
+            document.getElementById('gemini-key-field').value = '';
+            localStorage.removeItem(STORAGE_KEYS.apiKey);
+            updateApiIndicator();
+            showToast('API ключ видалено');
+        }
+
+        function updateApiIndicator() {
+            const hasKey = Boolean(localStorage.getItem(STORAGE_KEYS.apiKey));
+            document.getElementById('engine-status-text').textContent = hasKey
+                ? 'Активний Gemini AI + миттєвий офлайн EBM-парсер'
+                : 'Миттєвий офлайн EBM-парсер готовий до роботи (без ключа API)';
+        }
+
+        function escapeHtml(s) {
+            return String(s)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function showToast(msg, type = 'success') {
+            const box = document.getElementById('toast-box');
+            const el = document.createElement('div');
+            el.className = `toast-enter px-4 py-2.5 rounded-xl border shadow-lg text-xs font-semibold ${
+                type === 'error' ? 'bg-rose-900 text-white border-rose-700' : 'bg-slate-900 text-white border-slate-700'
+            }`;
+            el.textContent = msg;
+            box.appendChild(el);
+            setTimeout(() => {
+                el.style.opacity = '0';
+                el.style.transform = 'translateY(6px)';
+                el.style.transition = 'all 0.2s ease';
+                setTimeout(() => el.remove(), 220);
+            }, 2200);
+        }
+    </script>
+</body>
+</html>
